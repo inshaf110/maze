@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#81C784">
+    
+    <title>Rabbit Maze</title>
+    <style>
+        :root {
+            --bg-color: #81C784;
+            --btn-color: #4CAF50;
+            --active-color: #2E7D32;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        h1 { color: white; margin: 5px 0; font-size: 1.5rem; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); }
+
+        /* Level Buttons */
+        .level-select {
+            display: flex; gap: 10px; margin-bottom: 15px;
+        }
+        .lvl-btn {
+            background: rgba(255,255,255,0.3);
+            border: 2px solid white;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: 0.2s;
+        }
+        .lvl-btn.active {
+            background: white;
+            color: var(--active-color);
+        }
+
+        /* The Game Board */
+        .game-frame {
+            background: white;
+            padding: 10px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            position: relative;
+        }
+        
+        canvas {
+            background: white;
+            display: block;
+            border: 2px solid #333;
+        }
+
+        /* Controls */
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            grid-template-rows: 60px 60px;
+            gap: 10px;
+        }
+        .btn {
+            background: rgba(255,255,255,0.3);
+            border: 2px solid white;
+            border-radius: 50%;
+            color: white;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .btn:active { background: white; color: var(--bg-color); }
+        .btn-up { grid-column: 2; grid-row: 1; }
+        .btn-left { grid-column: 1; grid-row: 2; }
+        .btn-down { grid-column: 2; grid-row: 2; }
+        .btn-right { grid-column: 3; grid-row: 2; }
+
+        /* Win Message */
+        #win-msg {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95);
+            padding: 20px;
+            border-radius: 20px;
+            text-align: center;
+            display: none;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            width: 80%;
+        }
+        button.restart {
+            background: var(--bg-color); color: white;
+            border: none; padding: 10px 20px;
+            border-radius: 10px; font-size: 1rem;
+            margin-top: 10px; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Rabbit Maze 🐰</h1>
+
+    <div class="level-select">
+        <button class="lvl-btn active" id="btn-easy" onclick="setLevel(10, 'easy')">Easy</button>
+        <button class="lvl-btn" id="btn-med" onclick="setLevel(15, 'med')">Medium</button>
+        <button class="lvl-btn" id="btn-hard" onclick="setLevel(25, 'hard')">Hard</button>
+    </div>
+
+    <div class="game-frame">
+        <canvas id="mazeCanvas" width="320" height="320"></canvas>
+        
+        <div id="win-msg">
+            <h2>Yummy! 🥕</h2>
+            <div style="font-size:3rem; margin: 10px 0;">🐰</div>
+            <button class="restart" onclick="initGame()">Next Level ▶</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="btn btn-up" onclick="movePlayer(0, -1)">⬆️</div>
+        <div class="btn btn-left" onclick="movePlayer(-1, 0)">⬅️</div>
+        <div class="btn btn-down" onclick="movePlayer(0, 1)">⬇️</div>
+        <div class="btn btn-right" onclick="movePlayer(1, 0)">➡️</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("mazeCanvas");
+        const ctx = canvas.getContext("2d");
+        
+        let cols = 10;
+        let rows = 10;
+        let size = canvas.width / cols; 
+        
+        let grid = [];
+        let stack = [];
+        let current;
+        let player = { x: 0, y: 0 };
+        let goal = { x: 0, y: 0 };
+
+        function setLevel(n, btnId) {
+            document.querySelectorAll('.lvl-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + btnId).classList.add('active');
+            cols = n;
+            rows = n;
+            size = canvas.width / n; 
+            initGame();
+        }
+
+        function initGame() {
+            document.getElementById('win-msg').style.display = 'none';
+            grid = [];
+            stack = [];
+            player = { x: 0, y: 0 };
+            goal = { x: cols - 1, y: rows - 1 };
+            
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    let cell = new Cell(x, y);
+                    grid.push(cell);
+                }
+            }
+            
+            current = grid[0];
+            generateMaze();
+            draw();
+        }
+
+        function Cell(x, y) {
+            this.x = x;
+            this.y = y;
+            this.visited = false;
+            this.walls = [true, true, true, true]; 
+
+            this.checkNeighbors = function() {
+                let neighbors = [];
+                let top = grid[index(x, y - 1)];
+                let right = grid[index(x + 1, y)];
+                let bottom = grid[index(x, y + 1)];
+                let left = grid[index(x - 1, y)];
+
+                if (top && !top.visited) neighbors.push(top);
+                if (right && !right.visited) neighbors.push(right);
+                if (bottom && !bottom.visited) neighbors.push(bottom);
+                if (left && !left.visited) neighbors.push(left);
+
+                if (neighbors.length > 0) {
+                    let r = Math.floor(Math.random() * neighbors.length);
+                    return neighbors[r];
+                } else {
+                    return undefined;
+                }
+            }
+        }
+
+        function index(x, y) {
+            if (x < 0 || y < 0 || x > cols - 1 || y > rows - 1) return -1;
+            return x + y * cols;
+        }
+
+        function generateMaze() {
+            do {
+                current.visited = true;
+                let next = current.checkNeighbors();
+                if (next) {
+                    next.visited = true;
+                    stack.push(current);
+                    removeWalls(current, next);
+                    current = next;
+                } else if (stack.length > 0) {
+                    current = stack.pop();
+                }
+            } while (stack.length > 0);
+        }
+
+        function removeWalls(a, b) {
+            let x = a.x - b.x;
+            if (x === 1) { a.walls[3] = false; b.walls[1] = false; }
+            else if (x === -1) { a.walls[1] = false; b.walls[3] = false; }
+            let y = a.y - b.y;
+            if (y === 1) { a.walls[0] = false; b.walls[2] = false; }
+            else if (y === -1) { a.walls[2] = false; b.walls[0] = false; }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = "black";
+            ctx.lineWidth = size < 15 ? 1 : 2; 
+
+            for (let i = 0; i < grid.length; i++) {
+                let cell = grid[i];
+                let x = cell.x * size;
+                let y = cell.y * size;
+
+                ctx.beginPath();
+                if (cell.walls[0]) { ctx.moveTo(x, y); ctx.lineTo(x + size, y); }
+                if (cell.walls[1]) { ctx.moveTo(x + size, y); ctx.lineTo(x + size, y + size); }
+                if (cell.walls[2]) { ctx.moveTo(x + size, y + size); ctx.lineTo(x, y + size); }
+                if (cell.walls[3]) { ctx.moveTo(x, y + size); ctx.lineTo(x, y); }
+                ctx.stroke();
+            }
+
+            let fontSize = Math.floor(size * 0.7);
+            ctx.font = fontSize + "px Arial";
+
+            // Draw Carrot (Goal) - Adjusted offset
+            let offset = size / 3;
+            ctx.fillText("🥕", goal.x * size + (size/6), goal.y * size + (size/1.3));
+
+            // Draw Rabbit (Player) - Adjusted offset
+            ctx.fillText("🐰", player.x * size + (size/6), player.y * size + (size/1.3));
+        }
+
+        function movePlayer(dx, dy) {
+            let currentCell = grid[index(player.x, player.y)];
+            let targetX = player.x + dx;
+            let targetY = player.y + dy;
+            
+            if (targetX < 0 || targetX >= cols || targetY < 0 || targetY >= rows) return;
+
+            if (dx === 1 && currentCell.walls[1]) return;
+            if (dx === -1 && currentCell.walls[3]) return;
+            if (dy === 1 && currentCell.walls[2]) return;
+            if (dy === -1 && currentCell.walls[0]) return;
+
+            player.x = targetX;
+            player.y = targetY;
+            draw();
+            checkWin();
+        }
+
+        function checkWin() {
+            if (player.x === goal.x && player.y === goal.y) {
+                document.getElementById('win-msg').style.display = 'block';
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === "ArrowUp") movePlayer(0, -1);
+            if (e.key === "ArrowDown") movePlayer(0, 1);
+            if (e.key === "ArrowLeft") movePlayer(-1, 0);
+            if (e.key === "ArrowRight") movePlayer(1, 0);
+        });
+
+        initGame();
+    </script>
+</body>
+</html>
